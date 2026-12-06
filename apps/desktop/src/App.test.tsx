@@ -61,6 +61,10 @@ const defaultConfig: AppConfig = {
       coordinate_limits: true,
       timing_lockouts: true
     }
+  },
+  output: {
+    mode: 'slippi',
+    vjoy_device_id: 1
   }
 };
 
@@ -370,6 +374,37 @@ describe('App', () => {
       coordinate_limits: true,
       timing_lockouts: true
     });
+  });
+
+  it('exposes the vJoy output toggle and saves it', async () => {
+    mockApi.getConfig.mockResolvedValue({
+      ...structuredClone(defaultConfig),
+      onboarding_completed: true
+    });
+    mockApi.checkSetup.mockResolvedValue(completeSetup);
+    mockApi.saveConfig.mockImplementation(async (config: AppConfig) => config);
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open settings' }));
+
+    const outputSwitch = await screen.findByRole('switch', { name: 'Virtual gamepad (vJoy)' });
+    expect(outputSwitch.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(outputSwitch);
+    expect(outputSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Save Output Settings' }).hasAttribute('disabled')).toBe(
+      false
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Output Settings' }));
+    await waitFor(() => expect(mockApi.saveConfig).toHaveBeenCalledTimes(1));
+
+    const saved = mockApi.saveConfig.mock.calls[0][0] as AppConfig;
+    expect(saved.output).toEqual({ mode: 'vjoy', vjoy_device_id: 1 });
+    // Other sections ride along untouched.
+    expect(saved.melee).toEqual(defaultConfig.melee);
+    expect(saved.bindings).toEqual(defaultConfig.bindings);
   });
 
   it('hides per-nerf toggles when rectangle nerfs are disabled', async () => {

@@ -9,13 +9,16 @@ mod runtime_loop;
 mod setup;
 mod state;
 mod transport;
+mod vjoy;
 
 use anyhow::Result;
 use key_b0x_platform::KeyboardBackend;
 use keyboard_test::KeyboardTestListener;
 use std::path::PathBuf;
 
-pub use config::{AppConfig, CONFIG_VERSION, default_config_path, render_default_config};
+pub use config::{
+    AppConfig, CONFIG_VERSION, OutputConfig, OutputMode, default_config_path, render_default_config,
+};
 pub use key_b0x_platform::KeyboardInfo;
 pub use keyboard_test::{KeyboardTestState, KeyboardTestStatus};
 pub use profile::{InstallProfileResult, PIPE_TARGET_LABEL, PROFILE_FILE_NAME};

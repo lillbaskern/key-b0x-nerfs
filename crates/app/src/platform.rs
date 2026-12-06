@@ -2,11 +2,11 @@ use anyhow::Result;
 use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "linux")]
-use key_b0x_platform_linux::{
+pub use key_b0x_platform_linux::{
     LinuxFifoTransport as ActiveTransport, LinuxKeyboardBackend as ActiveKeyboardBackend,
 };
 #[cfg(target_os = "windows")]
-use key_b0x_platform_windows::{
+pub use key_b0x_platform_windows::{
     WindowsKeyboardBackend as ActiveKeyboardBackend, WindowsNamedPipeTransport as ActiveTransport,
 };
 

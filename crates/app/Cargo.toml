@@ -19,6 +19,7 @@ key-b0x-platform-linux = { path = "../platform-linux" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 key-b0x-platform-windows = { path = "../platform-windows" }
+libloading = "0.7"
 
 [dev-dependencies]
 tempfile.workspace = true

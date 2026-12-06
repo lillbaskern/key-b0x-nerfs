@@ -8,6 +8,33 @@ use std::path::{Path, PathBuf};
 
 pub const CONFIG_VERSION: u8 = 2;
 
+/// Where controller snapshots are delivered by the runtime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputMode {
+    /// The Slippi `slippibot` named pipe (default; what Slippi Dolphin reads).
+    Slippi,
+    /// A vJoy virtual gamepad (for Melee Unlocked and other non-Dolphin games).
+    Vjoy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OutputConfig {
+    pub mode: OutputMode,
+    /// vJoy device id (1..=16) used when `mode` is `Vjoy`.
+    pub vjoy_device_id: u32,
+}
+
+impl Default for OutputConfig {
+    fn default() -> Self {
+        Self {
+            mode: OutputMode::Slippi,
+            vjoy_device_id: 1,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default = "default_version")]
@@ -22,6 +49,8 @@ pub struct AppConfig {
     pub bindings: BTreeMap<BindingId, NormalizedKey>,
     #[serde(default)]
     pub melee: MeleeConfig,
+    #[serde(default)]
+    pub output: OutputConfig,
 }
 
 impl Default for AppConfig {
@@ -33,6 +62,7 @@ impl Default for AppConfig {
             port: default_port(),
             bindings: default_bindings(),
             melee: MeleeConfig::default(),
+            output: OutputConfig::default(),
         }
     }
 }
@@ -56,6 +86,7 @@ impl AppConfig {
         if self.slippi_user_path.as_os_str().is_empty() {
             self.slippi_user_path = default_slippi_user_path();
         }
+        self.output.vjoy_device_id = self.output.vjoy_device_id.clamp(1, 16);
 
         self
     }
@@ -351,5 +382,44 @@ down_diagonal = "auto_jab_cancel"
         let loaded = load(&config_path).unwrap();
 
         assert_eq!(loaded.port, 1);
+    }
+
+    #[test]
+    fn configs_without_output_section_use_the_slippi_pipe() {
+        let temp = tempfile::tempdir().unwrap();
+        let config_path = temp.path().join("config.toml");
+        fs::write(
+            &config_path,
+            r#"
+version = 2
+slippi_user_path = "/tmp/SlippiOnline"
+port = 1
+"#,
+        )
+        .unwrap();
+
+        let config = load(&config_path).unwrap();
+        assert_eq!(config.output, OutputConfig::default());
+        assert_eq!(config.output.mode, OutputMode::Slippi);
+        assert_eq!(config.output.vjoy_device_id, 1);
+    }
+
+    #[test]
+    fn vjoy_output_mode_roundtrips_and_device_id_is_clamped() {
+        let temp = tempfile::tempdir().unwrap();
+        let config_path = temp.path().join("config.toml");
+        let config = AppConfig {
+            output: OutputConfig {
+                mode: OutputMode::Vjoy,
+                vjoy_device_id: 99,
+            },
+            ..AppConfig::default()
+        };
+
+        save(&config_path, &config).unwrap();
+        let loaded = load(&config_path).unwrap();
+
+        assert_eq!(loaded.output.mode, OutputMode::Vjoy);
+        assert_eq!(loaded.output.vjoy_device_id, 16);
     }
 }

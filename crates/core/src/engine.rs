@@ -619,6 +619,15 @@ fn normalize_axis(value: f64) -> f64 {
     ((scaled + 1.0) / 2.0).clamp(0.0, 1.0)
 }
 
+/// Inverse of [`normalize_axis`]: maps the centered `0..1` encoding produced
+/// for the Slippi pipe back to raw controller coordinates in `-1..1`
+/// (still radius-corrected and clamped). Virtual-gamepad outputs use this to
+/// stretch the engine's gate-limited values across a full device axis range.
+pub fn denormalize_axis(value: f64) -> f64 {
+    let centered = (value.clamp(0.0, 1.0) * 2.0) - 1.0;
+    (centered / (GAMECUBE_STICK_RADIUS / DOLPHIN_STICK_RADIUS)).clamp(-1.0, 1.0)
+}
+
 fn normalize_trigger(value: u8) -> f64 {
     (f64::from(value) / TRIGGER_AXIS_MAX).clamp(0.0, 1.0)
 }
@@ -674,6 +683,18 @@ mod tests {
         press(&mut engine, BindingId::AnalogRight);
         let snapshot = press(&mut engine, BindingId::AnalogLeft);
         approx_eq(snapshot.main_x, 0.5);
+    }
+
+    #[test]
+    fn denormalize_axis_inverts_normalize_axis() {
+        for value in [-1.0, -0.63, -0.1, 0.0, 0.1, 0.5, 1.0] {
+            approx_eq(denormalize_axis(normalize_axis(value)), value);
+        }
+
+        approx_eq(denormalize_axis(0.5), 0.0);
+        // Pipe deflection beyond the gate clamps instead of overshooting.
+        approx_eq(denormalize_axis(1.0), 1.0);
+        approx_eq(denormalize_axis(0.0), -1.0);
     }
 
     #[test]

@@ -1,6 +1,41 @@
+use crate::platform::{ActiveTransport, active_transport};
+use crate::vjoy::VjoySink;
 use anyhow::Result;
 use key_b0x_core::ControllerSnapshot;
 use key_b0x_platform::{SlippiTransport, TransportStatus};
+use std::path::Path;
+
+/// Delivers controller snapshots to the configured destination: the Slippi
+/// `slippibot` named pipe (default) or a vJoy virtual gamepad.
+pub enum OutputSink {
+    Pipe(SnapshotEmitter<ActiveTransport>),
+    Vjoy(VjoySink),
+}
+
+impl OutputSink {
+    pub fn pipe(slippi_user_path: &Path, port: u8) -> Result<Self> {
+        Ok(Self::Pipe(SnapshotEmitter::new(active_transport(
+            slippi_user_path,
+            port,
+        )?)))
+    }
+
+    pub fn vjoy(device_id: u32) -> Result<Self> {
+        Ok(Self::Vjoy(VjoySink::open(device_id)?))
+    }
+
+    pub fn emit(&mut self, snapshot: &ControllerSnapshot) -> Result<TransportStatus> {
+        match self {
+            Self::Pipe(emitter) => emitter.emit(snapshot),
+            Self::Vjoy(sink) => {
+                sink.emit(snapshot)?;
+                // The virtual pad has no reader handshake: once the device is
+                // open, every snapshot lands.
+                Ok(TransportStatus::Connected)
+            }
+        }
+    }
+}
 
 pub struct SnapshotEmitter<T: SlippiTransport> {
     transport: T,

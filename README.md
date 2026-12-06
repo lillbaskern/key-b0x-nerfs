@@ -7,7 +7,8 @@ It builds on earlier work from
 [agirardeau/b0xx-ahk](https://github.com/agirardeau/b0xx-ahk) and
 [JonnyHaystack/HayBox](https://github.com/JonnyHaystack/HayBox).
 
-Right now `key-b0x` is focused on Slippi / Ishiiruka.
+Right now `key-b0x` is focused on Slippi / Ishiiruka, with an optional vJoy
+virtual-gamepad output for other games such as Melee Unlocked.
 
 ![key-b0x desktop app dashboard](docs/assets/key-b0x-dashboard.png)
 
@@ -34,12 +35,31 @@ repository.
    up at the same time.
 5. Start Slippi and play.
 
+## Melee Unlocked and Other Games (vJoy)
+
+Slippi's pipe backend only exists inside Slippi Dolphin, so games like
+**Melee Unlocked** (a native port, not Dolphin) never see the pipe. To play
+them with your key-b0x layout, route output through a vJoy virtual gamepad:
+
+1. Install [vJoy](https://vjoystick.net/) and open **Configure vJoy** from the
+   start menu. Set the number of **buttons to 12** and apply — the B0XX layout
+   uses all 12 (the D-pad lives on buttons 9–12).
+2. In `key-b0x`, open **Settings → Output** and turn on **Virtual gamepad
+   (vJoy)**, then save. Saving restarts the runtime.
+3. Start the game. Melee Unlocked recognizes the b0xx-ahk vJoy layout and
+   applies the B0XX mapping automatically. Other games can bind the pad
+   normally: main stick `X`/`Y`, C-stick `Rx`/`Ry`, L trigger `Slider0`,
+   R trigger `Z`, buttons in B0XX order.
+
+Turn the toggle off and save to go back to the Slippi pipe.
+
 ## Why Use It?
 
 - One desktop app instead of a multi-step driver and script setup
 - Guided onboarding for Slippi path detection, profile install, and keyboard
   testing
 - In-app rebinding for controls and runtime settings
+- Optional vJoy output for Melee Unlocked and other non-Slippi games
 - Built-in update checks and in-app updates
 - Native support for Windows and Linux
 

@@ -1,9 +1,9 @@
 use crate::bindings::ResolvedBindings;
-use crate::config::load_or_create;
-use crate::platform::{active_keyboard_backend, active_transport};
+use crate::config::{OutputMode, load_or_create};
+use crate::platform::active_keyboard_backend;
 use crate::runtime_controller::RuntimeWorkerContext;
 use crate::state::{RuntimeState, RuntimeStatus, read_runtime_state, write_runtime_state};
-use crate::transport::SnapshotEmitter;
+use crate::transport::OutputSink;
 use anyhow::{Context, Result, bail};
 use key_b0x_core::{InputEvent, MeleeEngine};
 use key_b0x_platform::{KeyboardBackend, KeyboardCaptureSession, TransportStatus};
@@ -87,7 +87,10 @@ fn run_capture_loop(context: &RuntimeWorkerContext) -> Result<()> {
 
     let bindings = ResolvedBindings::new(&config)?;
     let mut capture = backend.open()?;
-    let mut emitter = SnapshotEmitter::new(active_transport(&config.slippi_user_path, 1)?);
+    let mut output = match config.output.mode {
+        OutputMode::Slippi => OutputSink::pipe(&config.slippi_user_path, config.port)?,
+        OutputMode::Vjoy => OutputSink::vjoy(config.output.vjoy_device_id)?,
+    };
     let mut engine = MeleeEngine::try_new(config.melee.clone()).context("invalid melee config")?;
     let mut last_reconnect_probe_at = Instant::now();
     let mut latency_logger = DevLatencyLogger::new();
@@ -97,7 +100,7 @@ fn run_capture_loop(context: &RuntimeWorkerContext) -> Result<()> {
         return Ok(());
     }
 
-    let initial_status = emitter.emit(&engine.snapshot())?;
+    let initial_status = output.emit(&engine.snapshot())?;
     record_transport_status(context, initial_status, &mut last_reconnect_probe_at);
     let mut last_transport_status = initial_status;
 
@@ -122,7 +125,7 @@ fn run_capture_loop(context: &RuntimeWorkerContext) -> Result<()> {
         if changes.is_empty() {
             if engine.is_traveling() {
                 engine.tick(Instant::now());
-                match emitter.emit(&engine.snapshot()) {
+                match output.emit(&engine.snapshot()) {
                     Ok(status) => {
                         record_transport_status(context, status, &mut last_reconnect_probe_at);
                         last_transport_status = status;
@@ -136,7 +139,7 @@ fn run_capture_loop(context: &RuntimeWorkerContext) -> Result<()> {
                 last_transport_status,
                 last_reconnect_probe_at.elapsed(),
             ) {
-                match emitter.emit(&engine.snapshot()) {
+                match output.emit(&engine.snapshot()) {
                     Ok(status) => {
                         record_transport_status(context, status, &mut last_reconnect_probe_at);
                         last_transport_status = status;
@@ -156,7 +159,7 @@ fn run_capture_loop(context: &RuntimeWorkerContext) -> Result<()> {
                     binding,
                     pressed: change.pressed,
                 });
-                match emitter.emit(&snapshot) {
+                match output.emit(&snapshot) {
                     Ok(status) => {
                         record_transport_status(context, status, &mut last_reconnect_probe_at);
                         last_transport_status = status;
@@ -177,8 +180,8 @@ fn run_capture_loop(context: &RuntimeWorkerContext) -> Result<()> {
 
     let neutral = engine.reset();
     latency_logger.flush();
-    if let Ok(status) = emitter.emit(&neutral) {
-        apply_transport_status(&context, status);
+    if let Ok(status) = output.emit(&neutral) {
+        apply_transport_status(context, status);
     }
     capture.release()?;
 

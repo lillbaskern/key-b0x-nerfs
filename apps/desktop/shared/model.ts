@@ -183,6 +183,20 @@ export const DEFAULT_MELEE_CONFIG: MeleeConfig = {
   nerfs: { ...DEFAULT_NERF_CONFIG }
 };
 
+export const OUTPUT_MODES = ['slippi', 'vjoy'] as const;
+
+export type OutputMode = (typeof OUTPUT_MODES)[number];
+
+export interface OutputConfig {
+  mode: OutputMode;
+  vjoy_device_id: number;
+}
+
+export const DEFAULT_OUTPUT_CONFIG: OutputConfig = {
+  mode: 'slippi',
+  vjoy_device_id: 1
+};
+
 export interface AppConfig {
   version: typeof CONFIG_VERSION;
   slippi_user_path: string;
@@ -190,6 +204,7 @@ export interface AppConfig {
   port: typeof SUPPORTED_PORT;
   bindings: BindingMap;
   melee: MeleeConfig;
+  output: OutputConfig;
 }
 
 export interface SetupStatus {

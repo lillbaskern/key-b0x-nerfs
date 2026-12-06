@@ -10,6 +10,6 @@ pub use config::{
     AirdodgeConfig, DownDiagonalBehavior, HorizontalSocdOverride, MeleeConfig, MeleeConfigError,
     NerfConfig, SocdConfig, SocdMode,
 };
-pub use engine::MeleeEngine;
+pub use engine::{MeleeEngine, denormalize_axis};
 
 pub type B0xxEngine = MeleeEngine;

@@ -4,6 +4,7 @@ import {
   BINDING_GROUPS,
   DEFAULT_BINDINGS,
   DEFAULT_MELEE_CONFIG,
+  DEFAULT_OUTPUT_CONFIG,
   type AppConfig,
   cloneMeleeConfig,
   type BindingId,
@@ -13,6 +14,7 @@ import {
   type KeyboardTestState,
   type MeleeConfig,
   type NormalizedKey,
+  type OutputConfig,
   type RuntimeState,
   type SocdMode,
   type SetupStatus,
@@ -195,6 +197,7 @@ function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [bindingDraft, setBindingDraft] = useState<BindingMap | null>(null);
   const [meleeDraft, setMeleeDraft] = useState<MeleeSettingsDraft | null>(null);
+  const [outputDraft, setOutputDraft] = useState<OutputConfig | null>(null);
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [runtime, setRuntime] = useState<RuntimeState>(IDLE_RUNTIME);
   const [keyboardTest, setKeyboardTest] = useState<KeyboardTestState>(IDLE_KEYBOARD_TEST);
@@ -298,6 +301,7 @@ function App() {
         setConfig(cloneConfig(loadedConfig));
         setBindingDraft({ ...loadedConfig.bindings });
         setMeleeDraft(meleeDraftFromConfig(loadedConfig.melee));
+        setOutputDraft({ ...loadedConfig.output });
         setSlippiPathDraft(loadedConfig.slippi_user_path);
         setRuntime(loadedRuntimeState);
         setKeyboardTest(loadedKeyboardTestState);
@@ -473,6 +477,17 @@ function App() {
     config && bindingDraft && !bindingMapsEqual(config.bindings, bindingDraft)
   );
   const meleeDirty = Boolean(config && meleeDraft && !meleeDraftMatchesConfig(meleeDraft, config.melee));
+  const outputLocked =
+    busyAction === 'save-output' ||
+    busyAction === 'apply-setup' ||
+    runtime.status === 'starting' ||
+    runtime.status === 'stopping';
+  const outputDirty = Boolean(
+    config &&
+      outputDraft &&
+      (outputDraft.mode !== config.output.mode ||
+        outputDraft.vjoy_device_id !== config.output.vjoy_device_id)
+  );
   const meleeValidationMessage = useMemo(
     () => (meleeDraft ? validateMeleeDraft(meleeDraft) : null),
     [meleeDraft]
@@ -727,6 +742,44 @@ function App() {
       }
 
       pushToast('Melee settings saved.', 'success');
+    } catch (error) {
+      setScreenError(messageFromError(error));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleSaveOutput() {
+    if (!config || !outputDraft) {
+      return;
+    }
+
+    setBusyAction('save-output');
+    setScreenError(null);
+
+    try {
+      const shouldRestartRuntime = isRuntimeLive(runtime.status);
+      const savedConfig = await api.saveConfig({
+        ...config,
+        output: outputDraft
+      });
+
+      setConfig((currentConfig) =>
+        currentConfig
+          ? {
+              ...currentConfig,
+              output: { ...savedConfig.output }
+            }
+          : cloneConfig(savedConfig)
+      );
+      setOutputDraft({ ...savedConfig.output });
+
+      if (shouldRestartRuntime) {
+        await api.stopRuntime();
+        await api.startRuntime();
+      }
+
+      pushToast('Output settings saved.', 'success');
     } catch (error) {
       setScreenError(messageFromError(error));
     } finally {
@@ -1201,6 +1254,17 @@ function App() {
             </div>
 
             <div className="settings-section">
+              <div className="section-eyebrow">Output</div>
+              <OutputSettingsSection
+                draft={outputDraft ?? DEFAULT_OUTPUT_CONFIG}
+                dirty={outputDirty}
+                disabled={outputLocked}
+                onChange={setOutputDraft}
+                onSave={handleSaveOutput}
+              />
+            </div>
+
+            <div className="settings-section">
               <div className="section-eyebrow">Controls</div>
               <MeleeSettingsSection
                 meleeDraft={meleeDraft}
@@ -1417,6 +1481,78 @@ function NerfToggleCard({
         })}
       </div>
     </section>
+  );
+}
+
+function OutputSettingsSection({
+  draft,
+  dirty,
+  disabled,
+  onChange,
+  onSave
+}: {
+  draft: OutputConfig;
+  dirty: boolean;
+  disabled: boolean;
+  onChange: (draft: OutputConfig) => void;
+  onSave: () => Promise<void>;
+}) {
+  const vjoyActive = draft.mode === 'vjoy';
+
+  return (
+    <div className="settings-stack">
+      <section className="settings-card settings-card-subtle">
+        <div className="settings-card-copy">
+          <h3 className="settings-card-title">Output Destination</h3>
+          <p className="settings-card-description">
+            By default input goes to the Slippi pipe that Slippi Dolphin reads. Turn on the
+            virtual gamepad to feed a vJoy device instead — that works with Melee Unlocked and
+            any other game. vJoy mode needs the vJoy driver installed and its button count set
+            to 12 in Configure vJoy.
+          </p>
+        </div>
+
+        <div className="settings-toggle-list">
+          <div className="settings-toggle-row">
+            <div className="settings-toggle-copy">
+              <span className="settings-toggle-label">Virtual gamepad (vJoy)</span>
+              <span className="settings-toggle-detail">
+                {vjoyActive
+                  ? 'Input is sent to vJoy device 1 instead of the Slippi pipe.'
+                  : 'Input is sent to the Slippi pipe.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={vjoyActive}
+              aria-label="Virtual gamepad (vJoy)"
+              className={`settings-toggle${vjoyActive ? ' settings-toggle-active' : ''}`}
+              disabled={disabled}
+              onClick={() => onChange({ ...draft, mode: vjoyActive ? 'slippi' : 'vjoy' })}
+            >
+              <span className="settings-toggle-knob" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {dirty ? <div className="settings-inline-note">Unsaved output settings.</div> : null}
+
+      <div className="settings-actions settings-actions-elevated">
+        <div className="settings-inline-note">Saving restarts the runtime.</div>
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={disabled || !dirty}
+          onClick={() => {
+            void onSave();
+          }}
+        >
+          Save Output Settings
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -2384,7 +2520,8 @@ function cloneConfig(config: AppConfig): AppConfig {
   return {
     ...config,
     bindings: { ...config.bindings },
-    melee: cloneMeleeConfig(config.melee)
+    melee: cloneMeleeConfig(config.melee),
+    output: { ...config.output }
   };
 }
 

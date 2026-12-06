@@ -1752,6 +1752,7 @@ dependencies = [
  "key-b0x-platform",
  "key-b0x-platform-linux",
  "key-b0x-platform-windows",
+ "libloading",
  "serde",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
