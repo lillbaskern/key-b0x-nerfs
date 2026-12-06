@@ -496,6 +496,7 @@ function App() {
   const bindingsReady = duplicateGroups.length === 0 && !bindingsDirty;
   const configurationReady = setupComplete && !setupDirty && bindingsReady;
   const dashboardNotice = getDashboardNotice({
+    runtimeError: runtime.status === 'error' ? (runtime.lastError ?? null) : null,
     setupComplete,
     duplicateGroups,
     keyLabel
@@ -2348,14 +2349,23 @@ function formatUpdateProgress(updateState: UpdateState): string | null {
 }
 
 function getDashboardNotice({
+  runtimeError,
   setupComplete,
   duplicateGroups,
   keyLabel
 }: {
+  runtimeError: string | null;
   setupComplete: boolean;
   duplicateGroups: Array<{ key: NormalizedKey; bindings: BindingId[] }>;
   keyLabel: (key: NormalizedKey) => string;
-}): { tone: 'warning' | 'info'; message: string } | null {
+}): { tone: 'error' | 'warning' | 'info'; message: string } | null {
+  if (runtimeError) {
+    return {
+      tone: 'error',
+      message: runtimeError
+    };
+  }
+
   if (!setupComplete) {
     return {
       tone: 'warning',

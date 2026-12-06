@@ -407,6 +407,25 @@ describe('App', () => {
     expect(saved.bindings).toEqual(defaultConfig.bindings);
   });
 
+  it('surfaces runtime error messages on the dashboard', async () => {
+    mockApi.getConfig.mockResolvedValue({
+      ...structuredClone(defaultConfig),
+      onboarding_completed: true
+    });
+    mockApi.checkSetup.mockResolvedValue(completeSetup);
+    mockApi.getRuntimeState.mockResolvedValue({
+      status: 'error',
+      startedAt: null,
+      lastError: 'vJoy driver not found; install vJoy from https://vjoystick.net/'
+    });
+
+    render(<App />);
+
+    expect(
+      await screen.findByText('vJoy driver not found; install vJoy from https://vjoystick.net/')
+    ).toBeTruthy();
+  });
+
   it('hides per-nerf toggles when rectangle nerfs are disabled', async () => {
     mockApi.getConfig.mockResolvedValue({
       ...structuredClone(defaultConfig),
