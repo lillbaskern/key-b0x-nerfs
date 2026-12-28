@@ -125,13 +125,14 @@ describe('model helpers', () => {
     expect(copy.nerfs).not.toBe(DEFAULT_MELEE_CONFIG.nerfs);
   });
 
-  it('enables every rectangle nerf by default', () => {
+  it('enables every stable rectangle nerf by default and ships timing lockouts off', () => {
     expect(DEFAULT_MELEE_CONFIG.nerfs).toEqual({
       enabled: true,
       travel_time: true,
       fuzzing: true,
       coordinate_limits: true,
-      timing_lockouts: true
+      // Experimental: opt in from Settings.
+      timing_lockouts: false
     });
   });
 

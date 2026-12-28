@@ -99,6 +99,28 @@ In-app updates are owned entirely by this repository:
   time) and would require another manual bridge release. Only rotate if
   the key is lost or compromised.
 
+## Manual releases (Actions disabled)
+
+While GitHub Actions is disabled for this repository (Settings → Actions),
+cut releases by hand. The Windows-only asset set mirrors what `release.yml`
+would publish:
+
+1. Build and sign locally: `npm.cmd run build -- --ci --bundles nsis` from
+   `apps/desktop` with `TAURI_SIGNING_PRIVATE_KEY` set — produces
+   `target\release\bundle\nsis\key-b0x_<version>_x64-setup.exe` plus `.sig`.
+2. Rename the installer to `key-b0x_<version>_windows_x64-setup.exe`.
+3. Generate `latest.json` with `scripts/generate_latest_json.py`, passing only
+   the `--windows-*` arguments (the linux arguments are optional; omitting them
+   publishes no `linux-x86_64` platform entry).
+4. Write `SHA256SUMS.txt` covering the installer and `latest.json`
+   (`sha256sum` format: `<hash>  <filename>`).
+5. Create the GitHub release for tag `vX.Y.Z` — never a prerelease, because
+   the updater resolves `releases/latest` — and upload the four assets.
+6. Verify `releases/latest/download/latest.json` resolves and contains the new
+   version.
+
+Re-enable Actions and delete this section once the workflow runs.
+
 ## Notes
 
 - Public release remains gated on manual installer verification on both Linux

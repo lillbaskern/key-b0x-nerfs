@@ -10,6 +10,7 @@ mod setup;
 mod state;
 mod transport;
 mod vjoy;
+mod vjoy_driver;
 
 use anyhow::Result;
 use key_b0x_platform::KeyboardBackend;
@@ -25,6 +26,7 @@ pub use profile::{InstallProfileResult, PIPE_TARGET_LABEL, PROFILE_FILE_NAME};
 pub use runtime_controller::{RuntimeWorkerContext, RuntimeWorkerSpawner};
 pub use setup::SetupStatus;
 pub use state::{RuntimeState, RuntimeStatus, StateListener};
+pub use vjoy_driver::{VjoyDriverStatus, ensure_vjoy_driver, open_vjoy_config};
 
 #[derive(Clone, Debug)]
 pub struct AppPaths {

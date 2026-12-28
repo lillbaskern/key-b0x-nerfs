@@ -368,7 +368,8 @@ down_diagonal = "auto_jab_cancel"
         assert!(config.melee.nerfs.travel_time);
         assert!(config.melee.nerfs.fuzzing);
         assert!(config.melee.nerfs.coordinate_limits);
-        assert!(config.melee.nerfs.timing_lockouts);
+        // Experimental timing lockouts ship off; everything else defaults on.
+        assert!(!config.melee.nerfs.timing_lockouts);
     }
 
     #[test]

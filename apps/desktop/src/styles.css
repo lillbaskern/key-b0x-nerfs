@@ -937,6 +937,22 @@ select {
   line-height: 1.45;
 }
 
+.settings-tag-warning {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid rgba(245, 143, 69, 0.55);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
 .settings-toggle {
   position: relative;
   flex: none;

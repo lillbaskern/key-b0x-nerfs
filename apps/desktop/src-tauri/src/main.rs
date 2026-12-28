@@ -2,7 +2,7 @@
 
 use key_b0x_app::{
     AppConfig, AppService, InstallProfileResult, KeyboardTestState, RuntimeState, SetupStatus,
-    StateListener,
+    StateListener, VjoyDriverStatus,
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -344,6 +344,23 @@ async fn install_update(app: AppHandle, state: State<'_, AppState>) -> Result<()
     }
 }
 
+/// Downloads (if needed) and installs the vJoy driver on behalf of the
+/// "Detectable by other programs" toggle. The frontend must confirm with
+/// the user before invoking this.
+#[tauri::command]
+async fn ensure_vjoy_driver() -> Result<VjoyDriverStatus, String> {
+    key_b0x_app::ensure_vjoy_driver()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Opens `Configure vJoy`, waits for it to close, and returns the device's
+/// new button count.
+#[tauri::command]
+async fn open_vjoy_config() -> Result<u32, String> {
+    key_b0x_app::open_vjoy_config().map_err(|error| error.to_string())
+}
+
 fn main() {
     #[cfg(target_os = "linux")]
     configure_linux_appimage_webview();
@@ -388,7 +405,9 @@ fn main() {
             get_app_version,
             check_for_update,
             download_update,
-            install_update
+            install_update,
+            ensure_vjoy_driver,
+            open_vjoy_config
         ])
         .build(tauri::generate_context!())
         .expect("failed to build tauri application")

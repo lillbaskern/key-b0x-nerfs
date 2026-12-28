@@ -138,6 +138,8 @@ const mockApi = vi.hoisted(() => ({
   checkForUpdate: vi.fn(),
   downloadUpdate: vi.fn(),
   installUpdate: vi.fn(),
+  ensureVjoyDriver: vi.fn(),
+  openVjoyConfig: vi.fn(),
   pickSlippiUserPath: vi.fn(),
   onRuntimeState: vi.fn((listener: (state: RuntimeState) => void) => {
     runtimeListener = listener;
@@ -161,6 +163,13 @@ const mockApi = vi.hoisted(() => ({
 
 vi.mock('./api', () => ({
   api: mockApi
+}));
+
+const mockConfirm = vi.hoisted(() => vi.fn());
+
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  confirm: mockConfirm,
+  open: vi.fn()
 }));
 
 describe('App', () => {
@@ -189,7 +198,16 @@ describe('App', () => {
     mockApi.checkForUpdate.mockResolvedValue(null);
     mockApi.downloadUpdate.mockResolvedValue(undefined);
     mockApi.installUpdate.mockResolvedValue(undefined);
+    mockApi.ensureVjoyDriver.mockResolvedValue({
+      installedNow: false,
+      alreadyInstalled: true,
+      buttonCount: 12,
+      configured: true
+    });
+    mockApi.openVjoyConfig.mockResolvedValue(12);
     mockApi.pickSlippiUserPath.mockResolvedValue(null);
+    mockConfirm.mockReset();
+    mockConfirm.mockResolvedValue(true);
     mockApi.onRuntimeState.mockClear();
     mockApi.onKeyboardTestState.mockClear();
     mockApi.onUpdateState.mockClear();
@@ -207,6 +225,8 @@ describe('App', () => {
     mockApi.checkForUpdate.mockClear();
     mockApi.downloadUpdate.mockClear();
     mockApi.installUpdate.mockClear();
+    mockApi.ensureVjoyDriver.mockClear();
+    mockApi.openVjoyConfig.mockClear();
     mockApi.pickSlippiUserPath.mockClear();
   });
 
@@ -376,35 +396,127 @@ describe('App', () => {
     });
   });
 
-  it('exposes the vJoy output toggle and saves it', async () => {
+  it('keeps Detectable by other programs off when the install warning is cancelled', async () => {
     mockApi.getConfig.mockResolvedValue({
       ...structuredClone(defaultConfig),
       onboarding_completed: true
     });
     mockApi.checkSetup.mockResolvedValue(completeSetup);
-    mockApi.saveConfig.mockImplementation(async (config: AppConfig) => config);
+    mockConfirm.mockResolvedValue(false);
 
     render(<App />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Open settings' }));
 
-    const outputSwitch = await screen.findByRole('switch', { name: 'Virtual gamepad (vJoy)' });
+    const outputSwitch = await screen.findByRole('switch', {
+      name: 'Detectable by other programs'
+    });
     expect(outputSwitch.getAttribute('aria-checked')).toBe('false');
 
     fireEvent.click(outputSwitch);
-    expect(outputSwitch.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Save Output Settings' }).hasAttribute('disabled')).toBe(
-      false
-    );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Output Settings' }));
+    await waitFor(() => expect(mockConfirm).toHaveBeenCalledTimes(1));
+    expect(mockConfirm).toHaveBeenCalledWith(
+      expect.stringContaining('vJoy driver is required'),
+      expect.objectContaining({ kind: 'warning' })
+    );
+    expect(mockApi.ensureVjoyDriver).not.toHaveBeenCalled();
+    expect(mockApi.saveConfig).not.toHaveBeenCalled();
+    expect(outputSwitch.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('installs the vJoy driver after confirmation and enables Detectable output', async () => {
+    mockApi.getConfig.mockResolvedValue({
+      ...structuredClone(defaultConfig),
+      onboarding_completed: true
+    });
+    mockApi.checkSetup.mockResolvedValue(completeSetup);
+    mockConfirm.mockResolvedValue(true);
+    mockApi.ensureVjoyDriver.mockResolvedValue({
+      installedNow: true,
+      alreadyInstalled: false,
+      buttonCount: 8,
+      configured: false
+    });
+    mockApi.openVjoyConfig.mockResolvedValue(12);
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open settings' }));
+
+    const outputSwitch = await screen.findByRole('switch', {
+      name: 'Detectable by other programs'
+    });
+    expect(outputSwitch.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(outputSwitch);
+
     await waitFor(() => expect(mockApi.saveConfig).toHaveBeenCalledTimes(1));
+    // Install warning first, then the Configure vJoy guidance.
+    expect(mockConfirm).toHaveBeenCalledTimes(2);
+    expect(mockApi.ensureVjoyDriver).toHaveBeenCalledTimes(1);
+    expect(mockApi.openVjoyConfig).toHaveBeenCalledTimes(1);
 
     const saved = mockApi.saveConfig.mock.calls[0][0] as AppConfig;
     expect(saved.output).toEqual({ mode: 'vjoy', vjoy_device_id: 1 });
     // Other sections ride along untouched.
     expect(saved.melee).toEqual(defaultConfig.melee);
     expect(saved.bindings).toEqual(defaultConfig.bindings);
+    await waitFor(() => expect(outputSwitch.getAttribute('aria-checked')).toBe('true'));
+  });
+
+  it('surfaces vJoy install failures and leaves Detectable output off', async () => {
+    mockApi.getConfig.mockResolvedValue({
+      ...structuredClone(defaultConfig),
+      onboarding_completed: true
+    });
+    mockApi.checkSetup.mockResolvedValue(completeSetup);
+    mockConfirm.mockResolvedValue(true);
+    mockApi.ensureVjoyDriver.mockRejectedValue(
+      new Error('the Windows permission prompt was cancelled')
+    );
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open settings' }));
+
+    const outputSwitch = await screen.findByRole('switch', {
+      name: 'Detectable by other programs'
+    });
+
+    fireEvent.click(outputSwitch);
+
+    expect(
+      await screen.findByText('the Windows permission prompt was cancelled')
+    ).toBeTruthy();
+    expect(mockApi.saveConfig).not.toHaveBeenCalled();
+    expect(outputSwitch.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('turns Detectable output off again without any dialog', async () => {
+    mockApi.getConfig.mockResolvedValue({
+      ...structuredClone(defaultConfig),
+      onboarding_completed: true,
+      output: { mode: 'vjoy', vjoy_device_id: 1 }
+    });
+    mockApi.checkSetup.mockResolvedValue(completeSetup);
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open settings' }));
+
+    const outputSwitch = await screen.findByRole('switch', {
+      name: 'Detectable by other programs'
+    });
+    expect(outputSwitch.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(outputSwitch);
+
+    await waitFor(() => expect(mockApi.saveConfig).toHaveBeenCalledTimes(1));
+    expect(mockConfirm).not.toHaveBeenCalled();
+    const saved = mockApi.saveConfig.mock.calls[0][0] as AppConfig;
+    expect(saved.output).toEqual({ mode: 'slippi', vjoy_device_id: 1 });
+    await waitFor(() => expect(outputSwitch.getAttribute('aria-checked')).toBe('false'));
   });
 
   it('surfaces runtime error messages on the dashboard', async () => {
@@ -424,6 +536,22 @@ describe('App', () => {
     expect(
       await screen.findByText('vJoy driver not found; install vJoy from https://vjoystick.net/')
     ).toBeTruthy();
+  });
+
+  it('labels Timing Lockouts with an experimental warning', async () => {
+    mockApi.getConfig.mockResolvedValue({
+      ...structuredClone(defaultConfig),
+      onboarding_completed: true
+    });
+    mockApi.checkSetup.mockResolvedValue(completeSetup);
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open settings' }));
+
+    const badge = await screen.findByText('Experimental');
+    expect(badge.closest('.settings-toggle-row')?.textContent).toContain('Timing Lockouts');
+    expect(badge.className).toContain('settings-tag-warning');
   });
 
   it('hides per-nerf toggles when rectangle nerfs are disabled', async () => {

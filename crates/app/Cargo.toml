@@ -10,6 +10,7 @@ repository.workspace = true
 anyhow.workspace = true
 dirs.workspace = true
 serde.workspace = true
+sha2 = "0.10"
 toml.workspace = true
 key-b0x-core = { path = "../core" }
 key-b0x-platform = { path = "../platform" }
@@ -20,6 +21,9 @@ key-b0x-platform-linux = { path = "../platform-linux" }
 [target.'cfg(target_os = "windows")'.dependencies]
 key-b0x-platform-windows = { path = "../platform-windows" }
 libloading = "0.7"
+reqwest = { version = "0.13", default-features = false }
+windows-sys.workspace = true
 
 [dev-dependencies]
+serde_json = "1"
 tempfile.workspace = true

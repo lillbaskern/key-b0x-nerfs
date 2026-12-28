@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { confirm } from '@tauri-apps/plugin-dialog';
 import { api } from './api';
 import {
   BINDING_GROUPS,
   DEFAULT_BINDINGS,
   DEFAULT_MELEE_CONFIG,
-  DEFAULT_OUTPUT_CONFIG,
   type AppConfig,
   cloneMeleeConfig,
   type BindingId,
@@ -14,7 +14,7 @@ import {
   type KeyboardTestState,
   type MeleeConfig,
   type NormalizedKey,
-  type OutputConfig,
+  type OutputMode,
   type RuntimeState,
   type SocdMode,
   type SetupStatus,
@@ -30,6 +30,7 @@ type AppView = 'onboarding' | 'dashboard';
 type OnboardingStep = 'path' | 'profile' | 'keyboard';
 type ToastTone = 'info' | 'success' | 'warning' | 'error';
 type KeyboardTestSource = 'onboarding' | 'settings';
+type OutputBusyPhase = 'installing' | 'configuring' | 'saving';
 
 type Toast = {
   id: number;
@@ -167,7 +168,12 @@ const NERF_MASTER_OPTIONS: SelectOption<'enabled' | 'disabled'>[] = [
     detail: 'Raw coordinates: no travel time, fuzzing, coordinate limits, or lockouts'
   }
 ];
-const NERF_TOGGLE_ROWS: { field: NerfToggleField; label: string; detail: string }[] = [
+const NERF_TOGGLE_ROWS: {
+  field: NerfToggleField;
+  label: string;
+  detail: string;
+  experimental?: boolean;
+}[] = [
   {
     field: 'nerfs_travel_time',
     label: 'Travel Time Simulation',
@@ -186,9 +192,23 @@ const NERF_TOGGLE_ROWS: { field: NerfToggleField; label: string; detail: string 
   {
     field: 'nerfs_timing_lockouts',
     label: 'Timing Lockouts',
-    detail: 'Caps burst SDI and delays crouch/pivot tilts so buttons cannot beat analog stick timings.'
+    detail:
+      'Caps burst SDI and delays crouch/pivot tilts so buttons cannot beat analog stick timings. Experimental, off by default, and may change or be removed.',
+    experimental: true
   }
 ];
+
+const DETECTABLE_CONFIRM_MESSAGE =
+  'This turns on a virtual gamepad (vJoy) so Melee Unlocked and other programs can read ' +
+  'key-b0x input instead of only Slippi.\n\nThe vJoy driver is required. If it is not ' +
+  'installed yet, key-b0x will download and install it now — Windows will ask for your ' +
+  'permission.\n\nContinue?';
+
+const CONFIGURE_VJOY_MESSAGE =
+  'The vJoy driver is installed, but the virtual pad still needs to be set up for the ' +
+  'b0xx layout.\n\nPress OK to open Configure vJoy. There, enable Device 1 if it is ' +
+  'off, set “Number of buttons” to 12, click Apply, then close the window — key-b0x ' +
+  'will check the count again.\n\nCancel to leave “Detectable by other programs” off.';
 
 function App() {
   const [appView, setAppView] = useState<AppView>('onboarding');
@@ -197,7 +217,7 @@ function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [bindingDraft, setBindingDraft] = useState<BindingMap | null>(null);
   const [meleeDraft, setMeleeDraft] = useState<MeleeSettingsDraft | null>(null);
-  const [outputDraft, setOutputDraft] = useState<OutputConfig | null>(null);
+  const [outputBusyPhase, setOutputBusyPhase] = useState<OutputBusyPhase | null>(null);
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [runtime, setRuntime] = useState<RuntimeState>(IDLE_RUNTIME);
   const [keyboardTest, setKeyboardTest] = useState<KeyboardTestState>(IDLE_KEYBOARD_TEST);
@@ -301,7 +321,6 @@ function App() {
         setConfig(cloneConfig(loadedConfig));
         setBindingDraft({ ...loadedConfig.bindings });
         setMeleeDraft(meleeDraftFromConfig(loadedConfig.melee));
-        setOutputDraft({ ...loadedConfig.output });
         setSlippiPathDraft(loadedConfig.slippi_user_path);
         setRuntime(loadedRuntimeState);
         setKeyboardTest(loadedKeyboardTestState);
@@ -481,13 +500,8 @@ function App() {
     busyAction === 'save-output' ||
     busyAction === 'apply-setup' ||
     runtime.status === 'starting' ||
-    runtime.status === 'stopping';
-  const outputDirty = Boolean(
-    config &&
-      outputDraft &&
-      (outputDraft.mode !== config.output.mode ||
-        outputDraft.vjoy_device_id !== config.output.vjoy_device_id)
-  );
+    runtime.status === 'stopping' ||
+    outputBusyPhase !== null;
   const meleeValidationMessage = useMemo(
     () => (meleeDraft ? validateMeleeDraft(meleeDraft) : null),
     [meleeDraft]
@@ -750,8 +764,8 @@ function App() {
     }
   }
 
-  async function handleSaveOutput() {
-    if (!config || !outputDraft) {
+  async function persistOutputMode(mode: OutputMode, driverInstalled = false) {
+    if (!config) {
       return;
     }
 
@@ -762,7 +776,7 @@ function App() {
       const shouldRestartRuntime = isRuntimeLive(runtime.status);
       const savedConfig = await api.saveConfig({
         ...config,
-        output: outputDraft
+        output: { ...config.output, mode }
       });
 
       setConfig((currentConfig) =>
@@ -773,18 +787,87 @@ function App() {
             }
           : cloneConfig(savedConfig)
       );
-      setOutputDraft({ ...savedConfig.output });
 
       if (shouldRestartRuntime) {
         await api.stopRuntime();
         await api.startRuntime();
       }
 
-      pushToast('Output settings saved.', 'success');
+      if (mode === 'vjoy') {
+        pushToast(
+          driverInstalled
+            ? 'vJoy driver installed. Input is now detectable by other programs.'
+            : 'Input is now detectable by other programs.',
+          'success'
+        );
+      } else {
+        pushToast('Input goes to the Slippi pipe again.', 'success');
+      }
     } catch (error) {
       setScreenError(messageFromError(error));
     } finally {
       setBusyAction(null);
+    }
+  }
+
+  async function handleToggleDetectable(next: boolean) {
+    if (!config) {
+      return;
+    }
+
+    if (!next) {
+      await persistOutputMode('slippi');
+      return;
+    }
+
+    // The vJoy driver is an optional system-level install: warn first and
+    // only download/install anything after the user confirms.
+    const confirmed = await confirm(DETECTABLE_CONFIRM_MESSAGE, {
+      title: 'Turn on “Detectable by other programs”?',
+      kind: 'warning'
+    });
+    if (!confirmed) {
+      return;
+    }
+
+    setOutputBusyPhase('installing');
+    setScreenError(null);
+
+    try {
+      let status = await api.ensureVjoyDriver();
+
+      // The b0xx layout needs 12 buttons (D-pad on 9..=12); walk the user
+      // through Configure vJoy until the probe agrees, up to three rounds.
+      let attempts = 0;
+      while (!status.configured && attempts < 3) {
+        attempts += 1;
+        setOutputBusyPhase('configuring');
+        const openTool = await confirm(CONFIGURE_VJOY_MESSAGE, {
+          title: 'Set up the virtual pad',
+          kind: 'warning'
+        });
+        if (!openTool) {
+          break;
+        }
+        const buttonCount = await api.openVjoyConfig();
+        status = { ...status, buttonCount, configured: buttonCount >= 12 };
+      }
+
+      if (!status.configured) {
+        pushToast(
+          'The virtual pad needs 12 buttons for the D-pad. Run “Configure vJoy” from the ' +
+            'Start menu, set the button count to 12, then turn the toggle on again.',
+          'warning'
+        );
+        return;
+      }
+
+      setOutputBusyPhase('saving');
+      await persistOutputMode('vjoy', status.installedNow);
+    } catch (error) {
+      pushToast(messageFromError(error), 'error');
+    } finally {
+      setOutputBusyPhase(null);
     }
   }
 
@@ -1257,11 +1340,10 @@ function App() {
             <div className="settings-section">
               <div className="section-eyebrow">Output</div>
               <OutputSettingsSection
-                draft={outputDraft ?? DEFAULT_OUTPUT_CONFIG}
-                dirty={outputDirty}
+                mode={config?.output.mode ?? 'slippi'}
+                busyPhase={outputBusyPhase}
                 disabled={outputLocked}
-                onChange={setOutputDraft}
-                onSave={handleSaveOutput}
+                onToggle={handleToggleDetectable}
               />
             </div>
 
@@ -1463,7 +1545,12 @@ function NerfToggleCard({
           return (
             <div className="settings-toggle-row" key={row.field}>
               <div className="settings-toggle-copy">
-                <span className="settings-toggle-label">{row.label}</span>
+                <span className="settings-toggle-label">
+                  {row.label}
+                  {row.experimental ? (
+                    <span className="settings-tag-warning">Experimental</span>
+                  ) : null}
+                </span>
                 <span className="settings-toggle-detail">{row.detail}</span>
               </div>
               <button
@@ -1486,19 +1573,25 @@ function NerfToggleCard({
 }
 
 function OutputSettingsSection({
-  draft,
-  dirty,
+  mode,
+  busyPhase,
   disabled,
-  onChange,
-  onSave
+  onToggle
 }: {
-  draft: OutputConfig;
-  dirty: boolean;
+  mode: OutputMode;
+  busyPhase: OutputBusyPhase | null;
   disabled: boolean;
-  onChange: (draft: OutputConfig) => void;
-  onSave: () => Promise<void>;
+  onToggle: (next: boolean) => void;
 }) {
-  const vjoyActive = draft.mode === 'vjoy';
+  const detectable = mode === 'vjoy';
+  const busyNote =
+    busyPhase === 'installing'
+      ? 'Downloading and installing the vJoy driver — approve the Windows prompt if one appears.'
+      : busyPhase === 'configuring'
+        ? 'Waiting for the Configure vJoy window — enable Device 1, set “Number of buttons” to 12, click Apply, then close it.'
+        : busyPhase === 'saving'
+          ? 'Saving output settings — the runtime restarts if it is running.'
+          : null;
 
   return (
     <div className="settings-stack">
@@ -1506,53 +1599,39 @@ function OutputSettingsSection({
         <div className="settings-card-copy">
           <h3 className="settings-card-title">Output Destination</h3>
           <p className="settings-card-description">
-            By default input goes to the Slippi pipe that Slippi Dolphin reads. Turn on the
-            virtual gamepad to feed a vJoy device instead — that works with Melee Unlocked and
-            any other game. vJoy mode needs the vJoy driver installed and its button count set
-            to 12 in Configure vJoy.
+            By default input goes to the Slippi pipe that only Slippi Dolphin reads. Turn on
+            “Detectable by other programs” to send input to a virtual gamepad (vJoy) instead —
+            Melee Unlocked and any other game can read it. Enabling this installs the vJoy
+            driver first if it is missing.
           </p>
         </div>
 
         <div className="settings-toggle-list">
           <div className="settings-toggle-row">
             <div className="settings-toggle-copy">
-              <span className="settings-toggle-label">Virtual gamepad (vJoy)</span>
+              <span className="settings-toggle-label">Detectable by other programs</span>
               <span className="settings-toggle-detail">
-                {vjoyActive
+                {detectable
                   ? 'Input is sent to vJoy device 1 instead of the Slippi pipe.'
-                  : 'Input is sent to the Slippi pipe.'}
+                  : 'Input is sent to the Slippi pipe — only Slippi can read it.'}
               </span>
             </div>
             <button
               type="button"
               role="switch"
-              aria-checked={vjoyActive}
-              aria-label="Virtual gamepad (vJoy)"
-              className={`settings-toggle${vjoyActive ? ' settings-toggle-active' : ''}`}
+              aria-checked={detectable}
+              aria-label="Detectable by other programs"
+              className={`settings-toggle${detectable ? ' settings-toggle-active' : ''}`}
               disabled={disabled}
-              onClick={() => onChange({ ...draft, mode: vjoyActive ? 'slippi' : 'vjoy' })}
+              onClick={() => onToggle(!detectable)}
             >
               <span className="settings-toggle-knob" />
             </button>
           </div>
         </div>
+
+        {busyNote ? <div className="settings-inline-note">{busyNote}</div> : null}
       </section>
-
-      {dirty ? <div className="settings-inline-note">Unsaved output settings.</div> : null}
-
-      <div className="settings-actions settings-actions-elevated">
-        <div className="settings-inline-note">Saving restarts the runtime.</div>
-        <button
-          type="button"
-          className="button button-primary"
-          disabled={disabled || !dirty}
-          onClick={() => {
-            void onSave();
-          }}
-        >
-          Save Output Settings
-        </button>
-      </div>
     </div>
   );
 }

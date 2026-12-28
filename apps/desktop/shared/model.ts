@@ -165,7 +165,8 @@ export const DEFAULT_NERF_CONFIG: NerfConfig = {
   travel_time: true,
   fuzzing: true,
   coordinate_limits: true,
-  timing_lockouts: true
+  // Experimental: opt in from Settings rather than shipping it on.
+  timing_lockouts: false
 };
 
 export const DEFAULT_MELEE_CONFIG: MeleeConfig = {
@@ -196,6 +197,18 @@ export const DEFAULT_OUTPUT_CONFIG: OutputConfig = {
   mode: 'slippi',
   vjoy_device_id: 1
 };
+
+/** Result of the `ensure_vjoy_driver` Tauri command. */
+export interface VjoyDriverStatus {
+  /** The installer ran during this call. */
+  installedNow: boolean;
+  /** The driver was already present before this call. */
+  alreadyInstalled: boolean;
+  /** Button count of vJoy device 1 (0 when the device is missing). */
+  buttonCount: number;
+  /** Whether the device has the 12 buttons the b0xx layout needs. */
+  configured: boolean;
+}
 
 export interface AppConfig {
   version: typeof CONFIG_VERSION;

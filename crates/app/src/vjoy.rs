@@ -116,6 +116,20 @@ impl Drop for VjoySink {
     }
 }
 
+/// True when `vjoy.dll` can be loaded, i.e. the vJoy driver is installed.
+///
+/// Used by the "Detectable by other programs" flow to decide whether the
+/// installer still has to run.
+pub fn driver_present() -> bool {
+    imp::driver_present()
+}
+
+/// Button count of `device_id`, or `None` when the driver or that device
+/// is missing. Queries only — the device is not acquired.
+pub fn device_button_count(device_id: u32) -> Option<u32> {
+    imp::device_button_count(device_id)
+}
+
 #[cfg(target_os = "windows")]
 mod imp {
     use super::VjoyReport;
@@ -298,6 +312,26 @@ mod imp {
             unsafe { (self.relinquish_vjd)(self.device_id) };
         }
     }
+
+    pub fn driver_present() -> bool {
+        // SAFETY: only tests whether the DLL loads; the handle is dropped
+        // immediately and no symbols are used.
+        unsafe { Library::new("vjoy.dll") }.is_ok()
+    }
+
+    pub fn device_button_count(device_id: u32) -> Option<u32> {
+        // SAFETY: the library outlives the copied function pointers below.
+        let library = unsafe { Library::new("vjoy.dll") }.ok()?;
+        let get_status = load_symbol::<GetVjdStatusFn>(&library, b"GetVJDStatus\0").ok()?;
+        let get_button_count =
+            load_symbol::<GetVjdButtonNumberFn>(&library, b"GetVJDButtonNumber\0").ok()?;
+
+        // SAFETY: both pointers match the vJoy API for `device_id`.
+        if unsafe { get_status(device_id) } == VJD_STAT_MISS {
+            return None;
+        }
+        Some(unsafe { get_button_count(device_id) })
+    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -327,6 +361,14 @@ mod imp {
             let _ = (main_x, main_y, c_x, c_y, l_trigger, r_trigger, buttons);
             bail!("vJoy output is only supported on Windows")
         }
+    }
+
+    pub fn driver_present() -> bool {
+        false
+    }
+
+    pub fn device_button_count(_device_id: u32) -> Option<u32> {
+        None
     }
 }
 

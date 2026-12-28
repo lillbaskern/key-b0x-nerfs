@@ -8,7 +8,8 @@ import type {
   RuntimeState,
   SetupStatus,
   UpdateInfo,
-  UpdateState
+  UpdateState,
+  VjoyDriverStatus
 } from '../shared/model';
 
 async function invokeCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -52,6 +53,8 @@ export const api = {
   checkForUpdate: (): Promise<UpdateInfo | null> => invokeCommand('check_for_update'),
   downloadUpdate: (): Promise<void> => invokeCommand('download_update'),
   installUpdate: (): Promise<void> => invokeCommand('install_update'),
+  ensureVjoyDriver: (): Promise<VjoyDriverStatus> => invokeCommand('ensure_vjoy_driver'),
+  openVjoyConfig: (): Promise<number> => invokeCommand('open_vjoy_config'),
   onRuntimeState: (listener: (state: RuntimeState) => void) => {
     let disposed = false;
     const unlistenPromise = listen<RuntimeState>('runtime://state', (event) => {

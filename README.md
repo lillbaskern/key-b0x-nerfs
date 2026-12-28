@@ -41,17 +41,23 @@ Slippi's pipe backend only exists inside Slippi Dolphin, so games like
 **Melee Unlocked** (a native port, not Dolphin) never see the pipe. To play
 them with your key-b0x layout, route output through a vJoy virtual gamepad:
 
-1. Install [vJoy](https://vjoystick.net/) and open **Configure vJoy** from the
-   start menu. Set the number of **buttons to 12** and apply — the B0XX layout
-   uses all 12 (the D-pad lives on buttons 9–12).
-2. In `key-b0x`, open **Settings → Output** and turn on **Virtual gamepad
-   (vJoy)**, then save. Saving restarts the runtime.
+1. In `key-b0x`, open **Settings → Output** and turn on **Detectable by other
+   programs**. A warning explains that the vJoy driver is required; only after
+   you confirm does key-b0x download and install it (Windows asks for
+   permission once).
+2. If the virtual pad isn't set up yet, key-b0x offers to open **Configure
+   vJoy** for you. Enable **Device 1** if it's off, set the number of
+   **buttons to 12**, click **Apply**, and close the window — the B0XX layout
+   uses all 12 (the D-pad lives on buttons 9–12). key-b0x checks the count and
+   finishes enabling the toggle.
 3. Start the game. Melee Unlocked recognizes the b0xx-ahk vJoy layout and
    applies the B0XX mapping automatically. Other games can bind the pad
    normally: main stick `X`/`Y`, C-stick `Rx`/`Ry`, L trigger `Slider0`,
    R trigger `Z`, buttons in B0XX order.
 
-Turn the toggle off and save to go back to the Slippi pipe.
+Turn the toggle off to go back to the Slippi pipe (the driver stays installed
+but idle). Everything also works with a manual [vJoy](https://vjoystick.net/)
+install if you prefer.
 
 ## Why Use It?
 

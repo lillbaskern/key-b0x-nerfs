@@ -30,6 +30,9 @@ impl Default for MeleeConfig {
 /// `coordinate_limits` (limits on target coordinates, including the L/R angle
 /// lockout and reverse neutral-B lockout) and `timing_lockouts` (SDI and
 /// pivot/crouch timing lockouts). `enabled` gates all of them at once.
+///
+/// `timing_lockouts` is experimental and **off by default**; the other nerf
+/// families default to on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NerfConfig {
@@ -47,7 +50,8 @@ impl Default for NerfConfig {
             travel_time: true,
             fuzzing: true,
             coordinate_limits: true,
-            timing_lockouts: true,
+            // Experimental: opt in from Settings rather than shipping it on.
+            timing_lockouts: false,
         }
     }
 }
